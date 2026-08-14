@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   Settings,
+  Network,
 } from "lucide-react"
 
 import {
@@ -39,11 +40,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  loadWorkspaces,
-  saveWorkspaces,
-  type Workspace,
-} from "@/lib/workspace-storage"
+import { PROJECT_TABS, type ProjectTabSelection } from "@/lib/project-tabs"
+import type { Workspace } from "@/lib/workspace-storage"
 import {
   Sidebar,
   SidebarContent,
@@ -57,53 +55,43 @@ import {
   SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarRail,
   SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar"
 
-export function ProjectSidebar() {
-  const { isMobile, setOpen, state, toggleSidebar } = useSidebar()
-  const [projects, setProjects] = useState<Workspace[]>([])
-  const [projectsLoaded, setProjectsLoaded] = useState(false)
-  const [storageError, setStorageError] = useState(false)
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(null)
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(
-    () => new Set(["muttslop"]),
-  )
+type ProjectSidebarProps = {
+  projects: Workspace[]
+  projectsLoaded: boolean
+  storageError: boolean
+  activeSelection: ProjectTabSelection | null
+  onAddProject: (project: Workspace) => void
+  onRemoveProject: (projectId: string) => void
+  onSelectTab: (selection: ProjectTabSelection) => void
+  settingsOpen: boolean
+  onOpenSettings: () => void
+}
+
+export function ProjectSidebar({
+  projects,
+  projectsLoaded,
+  storageError,
+  activeSelection,
+  onAddProject,
+  onRemoveProject,
+  onSelectTab,
+  settingsOpen,
+  onOpenSettings,
+}: ProjectSidebarProps) {
+  const { isMobile, setOpen, setOpenMobile, state, toggleSidebar } = useSidebar()
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
   const [searchOpen, setSearchOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [name, setName] = useState("")
   const [path, setPath] = useState("")
-
-  useEffect(() => {
-    let active = true
-    void loadWorkspaces()
-      .then((storedProjects) => {
-        if (!active) return
-        setProjects(storedProjects)
-        setProjectsLoaded(true)
-      })
-      .catch((error: unknown) => {
-        console.error("Failed to load workspaces", error)
-        if (!active) return
-        setStorageError(true)
-        setProjectsLoaded(true)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!projectsLoaded) return
-    void saveWorkspaces(projects)
-      .then(() => setStorageError(false))
-      .catch((error: unknown) => {
-        console.error("Failed to save workspaces", error)
-        setStorageError(true)
-      })
-  }, [projects, projectsLoaded])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -116,8 +104,8 @@ export function ProjectSidebar() {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
-  function selectProject(projectId: string) {
-    setActiveProjectId(projectId)
+  function revealProject(projectId: string) {
+    setExpandedIds((current) => new Set(current).add(projectId))
     setSearchOpen(false)
   }
 
@@ -140,16 +128,30 @@ export function ProjectSidebar() {
       name: projectName,
       path: path.trim() || `~/code/${projectName}`,
     }
-    setProjects((current) => [...current, project])
-    setActiveProjectId(project.id)
+    onAddProject(project)
+    setExpandedIds((current) => new Set(current).add(project.id))
     setName("")
     setPath("")
     setCreateOpen(false)
   }
 
   function removeProject(projectId: string) {
-    setProjects((current) => current.filter((project) => project.id !== projectId))
-    setActiveProjectId((current) => (current === projectId ? null : current))
+    setExpandedIds((current) => {
+      const next = new Set(current)
+      next.delete(projectId)
+      return next
+    })
+    onRemoveProject(projectId)
+  }
+
+  function selectTab(selection: ProjectTabSelection) {
+    onSelectTab(selection)
+    if (isMobile) setOpenMobile(false)
+  }
+
+  function openSettings() {
+    onOpenSettings()
+    if (isMobile) setOpenMobile(false)
   }
 
   return (
@@ -236,20 +238,20 @@ export function ProjectSidebar() {
                   return (
                     <SidebarMenuItem key={project.id}>
                       <SidebarMenuButton
-                        isActive={activeProjectId === project.id}
+                        isActive={activeSelection?.projectId === project.id}
                         tooltip={project.name}
                         className="h-9 gap-2.5 data-active:bg-sidebar-accent/70"
                         onClick={() => {
-                          selectProject(project.id)
                           toggleExpanded(project.id)
                         }}
+                        aria-expanded={expanded}
                       >
                         <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
                           {expanded ? <ChevronDown /> : <ChevronRight />}
                         </span>
                         <Folder className="text-muted-foreground" />
                         <span className="font-medium">{project.name}</span>
-                        {activeProjectId === project.id ? (
+                        {activeSelection?.projectId === project.id ? (
                           <span className="absolute left-0 size-1.5 rounded-full bg-primary" />
                         ) : null}
                       </SidebarMenuButton>
@@ -263,8 +265,8 @@ export function ProjectSidebar() {
                           </SidebarMenuAction>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent side="right" align="start" className="w-44">
-                          <DropdownMenuItem onClick={() => selectProject(project.id)}>
-                            Open project
+                          <DropdownMenuItem onClick={() => revealProject(project.id)}>
+                            Expand project
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => navigator.clipboard.writeText(project.path)}>
                             Copy path
@@ -279,9 +281,34 @@ export function ProjectSidebar() {
                         </DropdownMenuContent>
                       </DropdownMenu>
                       {expanded ? (
-                        <div className="ml-10 truncate pb-1 pr-2 text-[11px] text-muted-foreground group-data-[collapsible=icon]:hidden">
-                          {project.path}
-                        </div>
+                        <>
+                          <SidebarMenuSub>
+                            {PROJECT_TABS.map((tab) => (
+                              <SidebarMenuSubItem key={tab.id}>
+                                <SidebarMenuSubButton
+                                  asChild
+                                  isActive={
+                                    activeSelection?.projectId === project.id &&
+                                    activeSelection.tabId === tab.id
+                                  }
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      selectTab({ projectId: project.id, tabId: tab.id })
+                                    }
+                                  >
+                                    <Network />
+                                    <span>{tab.label}</span>
+                                  </button>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            ))}
+                          </SidebarMenuSub>
+                          <div className="ml-10 truncate pb-1 pt-1 pr-2 text-[11px] text-muted-foreground group-data-[collapsible=icon]:hidden">
+                            {project.path}
+                          </div>
+                        </>
                       ) : null}
                     </SidebarMenuItem>
                   )
@@ -305,7 +332,7 @@ export function ProjectSidebar() {
           <SidebarSeparator className="mx-0 mb-1" />
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip="Settings" className="text-muted-foreground">
+              <SidebarMenuButton tooltip="Settings" className="text-muted-foreground" isActive={settingsOpen} onClick={openSettings}>
                 <Settings />
                 <span>Settings</span>
               </SidebarMenuButton>
@@ -330,7 +357,7 @@ export function ProjectSidebar() {
                 <CommandItem
                   key={project.id}
                   value={`${project.name} ${project.path}`}
-                  onSelect={() => selectProject(project.id)}
+                  onSelect={() => revealProject(project.id)}
                 >
                   <Folder className="text-muted-foreground" />
                   <div className="min-w-0">
