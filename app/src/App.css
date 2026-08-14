@@ -134,3 +134,8 @@ body,
 #root {
   min-height: 100%;
 }
+
+body > .mermaidTooltip {
+  position: fixed !important;
+  pointer-events: none;
+}
