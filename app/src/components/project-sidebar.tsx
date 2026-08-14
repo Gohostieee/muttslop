@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useState } from "react"
 import {
   ChevronDown,
   ChevronRight,
@@ -23,22 +23,16 @@ import {
 } from "@/components/ui/command"
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import {
+  DirectoryPickerDialog,
+  type DirectorySelection,
+} from "@/components/directory-picker-dialog"
 import {
   loadWorkspaces,
   saveWorkspaces,
@@ -73,8 +67,6 @@ export function ProjectSidebar() {
   )
   const [searchOpen, setSearchOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
-  const [name, setName] = useState("")
-  const [path, setPath] = useState("")
 
   useEffect(() => {
     let active = true
@@ -130,21 +122,14 @@ export function ProjectSidebar() {
     })
   }
 
-  function addProject(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const projectName = name.trim()
-    if (!projectName) return
-
+  function addProject(directory: DirectorySelection) {
     const project: Workspace = {
       id: crypto.randomUUID(),
-      name: projectName,
-      path: path.trim() || `~/code/${projectName}`,
+      name: directory.name,
+      path: directory.path,
     }
     setProjects((current) => [...current, project])
     setActiveProjectId(project.id)
-    setName("")
-    setPath("")
-    setCreateOpen(false)
   }
 
   function removeProject(projectId: string) {
@@ -344,47 +329,11 @@ export function ProjectSidebar() {
         </Command>
       </CommandDialog>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="sm:max-w-md">
-          <form onSubmit={addProject}>
-            <DialogHeader>
-              <DialogTitle>Add a project</DialogTitle>
-              <DialogDescription>
-                Designate a local workspace for muttslop to work in.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-4 py-5">
-              <div className="grid gap-2">
-                <Label htmlFor="project-name">Project name</Label>
-                <Input
-                  id="project-name"
-                  value={name}
-                  onChange={(event) => setName(event.currentTarget.value)}
-                  placeholder="my-project"
-                  autoFocus
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="project-path">Workspace path</Label>
-                <Input
-                  id="project-path"
-                  value={path}
-                  onChange={(event) => setPath(event.currentTarget.value)}
-                  placeholder="C:\\Users\\you\\code\\my-project"
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={!name.trim()}>
-                Add project
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <DirectoryPickerDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onSelect={addProject}
+      />
     </>
   )
 }
